@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nobar Room - Screen Share, Cam & Voice</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #1e1f22;
+      --bg-panel: #2b2d31;
+      --bg-chat: #313338;
+      --accent: #5865f2;
+      --accent-hover: #4752c4;
+      --danger: #da373c;
+      --success: #23a55a;
+      --text-main: #f2f3f5;
+      --text-muted: #949ba4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* LOBBY */
+    #lobby {
+      position: fixed; inset: 0; background: var(--bg-dark); z-index: 50;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .card {
+      background: var(--bg-panel); padding: 24px; border-radius: 12px;
+      width: 100%; max-width: 400px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .tabs {
+      display: flex; gap: 6px; background: #1e1f22; padding: 4px; border-radius: 8px; margin-bottom: 18px;
+    }
+    .tab-btn {
+      flex: 1; padding: 8px; border: none; border-radius: 6px; background: transparent;
+      color: var(--text-muted); font-weight: 600; cursor: pointer; font-size: 0.85rem;
+    }
+    .tab-btn.active { background: var(--accent); color: white; }
+    .card h2 { margin-bottom: 6px; font-size: 1.3rem; }
+    .card p { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px; }
+    label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px; }
+    input {
+      width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #1e1f22;
+      background: #1e1f22; color: var(--text-main); margin-bottom: 12px; font-size: 0.92rem;
+    }
+    input:focus { outline: 2px solid var(--accent); }
+    button.action-btn {
+      width: 100%; padding: 11px; border: none; border-radius: 6px;
+      background: var(--success); color: white; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+    }
+    button.action-btn:disabled { background: #4e5058; cursor: not-allowed; }
+
+    /* HEADER */
+    header {
+      background: var(--bg-panel); padding: 8px 14px; display: flex;
+      justify-content: space-between; align-items: center; border-bottom: 1px solid #1e1f22; gap: 8px;
+    }
+    .room-badge {
+      background: #1e1f22; padding: 5px 10px; border-radius: 6px; font-size: 0.85rem;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .header-actions { display: flex; gap: 6px; }
+    .btn-sm {
+      width: auto; padding: 6px 11px; font-size: 0.8rem; white-space: nowrap;
+      border: none; border-radius: 6px; background: var(--accent); color: white; font-weight: 600; cursor: pointer;
+    }
+    .btn-off { background: #4e5058; }
+    .btn-danger { background: var(--danger); }
+    .btn-success { background: var(--success); }
+
+    /* MAIN LAYOUT */
+    .main { flex: 1; display: flex; overflow: hidden; }
+    .stage-section { flex: 1; display: flex; flex-direction: column; background: #111214; overflow: hidden; }
+
+    /* HOST BAR */
+    .host-bar {
+      background: var(--bg-panel); padding: 8px 12px; display: flex;
+      justify-content: space-between; align-items: center; border-bottom: 1px solid #1e1f22;
+    }
+
+    /* 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST) */
+    .screen-wrapper {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      background: #000; overflow: hidden; min-height: 160px;
+    }
+    #screenPlayer { width: 100%; height: 100%; object-fit: contain; }
+    .empty-state { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px; }
+
+    /* 2. TEPAT DI BAWAH LAYAR (Hanya muncul untuk peserta yang ON CAM) */
+    .active-cam-strip {
+      height: 130px; background: #18191c; border-top: 1px solid #2b2d31;
+      display: none; gap: 10px; padding: 8px 12px; overflow-x: auto; align-items: center;
+    }
+    .cam-box {
+      position: relative; width: 165px; height: 112px; background: #2b2d31;
+      border-radius: 10px; overflow: hidden; flex-shrink: 0; border: 2px solid var(--accent);
+    }
+    .cam-box video { width: 100%; height: 100%; object-fit: cover; }
+    .cam-label {
+      position: absolute; bottom: 6px; left: 6px; right: 6px;
+      background: rgba(0,0,0,0.7); padding: 2px 7px; border-radius: 5px;
+      font-size: 0.72rem; display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* 3. PALING BAWAH (Daftar peserta yang tidak on cam) */
+    .bottom-roster {
+      background: #1e1f22; border-top: 1px solid #2b2d31; padding: 7px 12px;
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 38px;
+    }
+    .roster-title { font-size: 0.72rem; color: var(--text-muted); margin-right: 4px; }
+    .viewer-pill {
+      background: #2b2d31; padding: 3px 9px; border-radius: 12px; font-size: 0.76rem;
+      display: flex; align-items: center; gap: 5px; color: var(--text-main);
+    }
+    .viewer-pill.host-pill { border: 1px solid var(--accent); }
+
+    /* SIDEBAR CHAT & KONTROL MIC/CAM */
+    .sidebar {
+      width: 310px; background: var(--bg-chat); display: flex; flex-direction: column;
+      border-left: 1px solid #1e1f22;
+    }
+    .controls-panel {
+      background: var(--bg-panel); padding: 10px 12px; border-bottom: 1px solid #1e1f22;
+    }
+    .control-buttons { display: flex; gap: 6px; }
+    .control-buttons button { flex: 1; }
+
+    .chat-messages {
+      flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .msg { font-size: 0.86rem; line-height: 1.35; word-wrap: break-word; }
+    .msg strong { color: #949cf7; margin-right: 6px; }
+    .msg.sys { color: var(--text-muted); font-style: italic; font-size: 0.78rem; }
+    .chat-input { padding: 10px; background: var(--bg-panel); display: flex; gap: 8px; }
+    .chat-input input { margin-bottom: 0; }
+
+    @media (max-width: 768px) {
+      .main { flex-direction: column; }
+      .stage-section { flex: none; height: 58vh; }
+      .active-cam-strip { height: 98px; padding: 6px 8px; }
+      .cam-box { width: 125px; height: 84px; }
+      .sidebar { width: 100%; flex: 1; border-left: none; border-top: 1px solid #1e1f22; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active" id="tabGuest" onclick="switchTab('guest')">Gabung (Peserta)</button>
+        <button class="tab-btn" id="tabHost" onclick="switchTab('host')">Buat Room (Host PC)</button>
+      </div>
+
+      <!-- FORM PESERTA -->
+      <div id="guestForm">
+        <h2>Gabung Nobar</h2>
+        <p>Masuk tanpa wajib menyalakan kamera maupun mic.</p>
+        <label>Kode Room</label>
+        <input type="text" id="guestRoomInput" placeholder="Contoh: nobar1" />
+        <label>Nama Panggilan</label>
+        <input type="text" id="guestNameInput" placeholder="Masukkan namamu..." maxlength="15" />
+        <button class="action-btn" id="btnJoinGuest" onclick="joinAsGuest()">Gabung Sekarang</button>
+      </div>
+
+      <!-- FORM HOST (KHUSUS PC) -->
+      <div id="hostForm" style="display:none;">
+        <h2>Buat Room (Host PC)</h2>
+        <p>Khusus PC untuk membagikan layar (Share Screen) ke peserta.</p>
+        <label>URL Server Backend (Cloudflare Tunnel)</label>
+        <input type="text" id="hostServerInput" placeholder="https://xxxx.trycloudflare.com" />
+        <label>Buat Kode Room</label>
+        <input type="text" id="hostRoomInput" placeholder="Contoh: nobar1" />
+        <label>Nama Host</label>
+        <input type="text" id="hostNameInput" placeholder="Contoh: Johan" maxlength="15" />
+        <button class="action-btn" id="btnCreateHost" onclick="createAsHost()">Buka Room Host</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="room-badge">
+      <span>Kode: <strong id="displayRoomId">-</strong></span>
+      <span id="roleBadge" style="color:#949cf7; font-size:0.75rem;"></span>
+    </div>
+    <div class="header-actions">
+      <button class="btn-sm" onclick="copyRoomCode()">Salin Kode</button>
+      <button class="btn-sm btn-danger" onclick="leaveRoom()">Keluar</button>
+    </div>
+  </header>
+
+  <!-- MAIN STAGE -->
+  <div class="main">
+    <div class="stage-section">
+      <!-- KONTROL KHUSUS HOST PC -->
+      <div class="host-bar" id="hostControls" style="display:none;">
+        <span style="font-size:0.82rem; color:var(--text-muted);">Panel Host PC</span>
+        <button class="btn-sm btn-success" id="shareScreenBtn" onclick="toggleScreenShare()">Mulai Share Screen</button>
+      </div>
+
+      <!-- 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST) -->
+      <div class="screen-wrapper">
+        <div id="emptyState" class="empty-state">Menunggu Host membagikan layar PC...</div>
+        <video id="screenPlayer" autoplay playsinline controls style="display:none;"></video>
+      </div>
+
+      <!-- 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM naik ke sini) -->
+      <div class="active-cam-strip" id="activeCamStrip"></div>
+
+      <!-- 3. PALING BAWAH (Peserta lain yang tidak ON CAM) -->
+      <div class="bottom-roster" id="bottomRoster"></div>
+    </div>
+
+    <!-- SIDEBAR CHAT & KONTROL MIC/CAM -->
+    <div class="sidebar">
+      <div class="controls-panel">
+        <div class="control-buttons">
+          <button class="btn-sm btn-off" id="micBtn" onclick="toggleMic()">Mic: OFF</button>
+          <button class="btn-sm btn-off" id="camBtn" onclick="toggleCam()">Cam: OFF</button>
+        </div>
+      </div>
+
+      <div class="chat-messages" id="chatBox"></div>
+
+      <div class="chat-input">
+        <input type="text" id="chatInput" placeholder="Ketik pesan..." onkeypress="if(event.key==='Enter') sendChat()" />
+        <button class="btn-sm" onclick="sendChat()">Kirim</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="audioContainer"></div>
+
+  <script>
+    let socket, mySocketId, serverUrl, roomId, myName, isHost = false;
+    let localAudioStream = null;
+    let localCamStream = null;
+    let screenStream = null;
+    let micEnabled = false, camEnabled = false;
+
+    let peers = {};
+    let audioSenders = {};
+    let camSenders = {};
+    let screenSenders = {};
+    let roomUsers = {};
+    const remoteCamStreams = {};
+
+    const rtcConfig = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+    const isDesktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
+                      !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+    const REGISTRY_PREFIX = 'nobar-room-dir-2026-';
+
+    window.onload = () => {
+      const savedName = localStorage.getItem('nobar_username') || '';
+      document.getElementById('guestNameInput').value = savedName;
+      document.getElementById('hostNameInput').value = savedName;
+      document.getElementById('hostServerInput').value = localStorage.getItem('nobar_server_url') || '';
+      document.getElementById('hostRoomInput').value = localStorage.getItem('nobar_last_room') || '';
+    };
+
+    function switchTab(mode) {
+      if (mode === 'host' && !isDesktop) {
+        alert('Mode Host (Share Screen) hanya bisa dibuka melalui PC/Laptop!');
+        return;
+      }
+      document.getElementById('tabGuest').classList.toggle('active', mode === 'guest');
+      document.getElementById('tabHost').classList.toggle('active', mode === 'host');
+      document.getElementById('guestForm').style.display = mode === 'guest' ? 'block' : 'none';
+      document.getElementById('hostForm').style.display = mode === 'host' ? 'block' : 'none';
+    }
+
+    // 1. HOST PC MEMBUAT ROOM
+    async function createAsHost() {
+      if (!isDesktop) return alert('Host harus menggunakan PC!');
+      const rawUrl = document.getElementById('hostServerInput').value.trim().replace(/\/$/, '');
+      const code = document.getElementById('hostRoomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
+      const name = document.getElementById('hostNameInput').value.trim() || 'Host-PC';
+
+      if (!rawUrl || !code) return alert('Isi URL Cloudflare dan Kode Room!');
+
+      const btn = document.getElementById('btnCreateHost');
+      btn.disabled = true;
+      btn.innerText = 'Membuka Room...';
+
+      try {
+        await fetch(`https://ntfy.sh/${REGISTRY_PREFIX}${code}`, { method: 'POST', body: rawUrl });
+        localStorage.setItem('nobar_server_url', rawUrl);
+        localStorage.setItem('nobar_last_room', code);
+        localStorage.setItem('nobar_username', name);
+        connectToBackend(rawUrl, code, name, true);
+      } catch (e) {
+        alert('Gagal mendaftarkan kode room.');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Buka Room Host';
+      }
+    }
+
+    // 2. PESERTA GABUNG PAKAI KODE & NAMA
+    async function joinAsGuest() {
+      const code = document.getElementById('guestRoomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
+      const name = document.getElementById('guestNameInput').value.trim() || 'Peserta-' + Math.floor(100 + Math.random() * 900);
+
+      if (!code) return alert('Masukkan Kode Room!');
+
+      const btn = document.getElementById('btnJoinGuest');
+      btn.disabled = true;
+      btn.innerText = 'Mencari Room...';
+
+      try {
+        const res = await fetch(`https://ntfy.sh/${REGISTRY_PREFIX}${code}/json?poll=1&since=12h`);
+        const text = await res.text();
+        const lines = text.trim().split('\n').filter(Boolean);
+        if (lines.length === 0) throw new Error('Kode room tidak ditemukan atau belum dibuat Host.');
+
+        const latestEvent = JSON.parse(lines[lines.length - 1]);
+        const resolvedServerUrl = latestEvent.message.trim();
+
+        localStorage.setItem('nobar_username', name);
+        connectToBackend(resolvedServerUrl, code, name, false);
+      } catch (err) {
+        alert(err.message || 'Gagal menemukan room.');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Gabung Sekarang';
+      }
+    }
+
+    // 3. KONEKSI SOCKET & WEBRTC
+    function connectToBackend(targetServer, targetRoom, username, wantHost) {
+      serverUrl = targetServer;
+      roomId = targetRoom;
+      myName = username;
+
+      socket = io(serverUrl, { transports: ['websocket', 'polling'] });
+
+      socket.on('connect', () => {
+        mySocketId = socket.id;
+        document.getElementById('lobby').style.display = 'none';
+        document.getElementById('displayRoomId').innerText = roomId;
+        socket.emit('join-room', { roomId, username: myName, wantHost });
+      });
+
+      socket.on('connect_error', () => {
+        alert('Server room sedang offline.');
+        location.reload();
+      });
+
+      socket.on('room-joined', ({ mySocketId: sid, isHost: hostStatus, users, screenSharing }) => {
+        mySocketId = sid;
+        isHost = hostStatus;
+        roomUsers = users;
+
+        socket.emit('media-state', { roomId, camOn: false, micOn: false });
+
+        document.getElementById('roleBadge').innerText = isHost ? '(Host PC)' : '(Peserta)';
+        document.getElementById('hostControls').style.display = isHost ? 'flex' : 'none';
+        document.getElementById('camBtn').style.display = isHost ? 'none' : 'inline-block';
+
+        renderParticipantsLayout();
+        addSysMsg(isHost ? 'Room aktif. Klik "Mulai Share Screen" untuk membagikan layar.' : 'Berhasil masuk ke room.');
+
+        if (screenSharing) {
+          showScreenPlayer(true);
+        }
+      });
+
+      socket.on('user-connected', async ({ socketId, user, users }) => {
+        roomUsers = users;
+        renderParticipantsLayout();
+        addSysMsg(`${user.name} bergabung.`);
+        await createPeerConnection(socketId, true);
+      });
+
+      socket.on('media-state', ({ socketId, users }) => {
+        roomUsers = users;
+        renderParticipantsLayout();
+      });
+
+      socket.on('user-disconnected', ({ socketId, username, users }) => {
+        roomUsers = users;
+        delete remoteCamStreams[socketId];
+        renderParticipantsLayout();
+        addSysMsg(`${username} keluar.`);
+        if (peers[socketId]) { peers[socketId].close(); delete peers[socketId]; }
+        delete audioSenders[socketId];
+        delete camSenders[socketId];
+        delete screenSenders[socketId];
+        document.querySelectorAll(`[id^="audio-${socketId}"]`).forEach(el => el.remove());
+      });
+
+      socket.on('webrtc-offer', async ({ from, offer }) => {
+        const pc = peers[from] || await createPeerConnection(from, false);
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('webrtc-answer', { to: from, answer });
+      });
+
+      socket.on('webrtc-answer', async ({ from, answer }) => {
+        if (peers[from]) await peers[from].setRemoteDescription(new RTCSessionDescription(answer));
+      });
+
+      socket.on('webrtc-ice', async ({ from, candidate }) => {
+        if (peers[from] && candidate) await peers[from].addIceCandidate(new RTCIceCandidate(candidate));
+      });
+
+      socket.on('screen-share-state', ({ active }) => {
+        showScreenPlayer(active);
+        if (!active) document.getElementById('screenPlayer').srcObject = null;
+      });
+
+      socket.on('chat-message', ({ sender, text }) => addChatMsg(sender, text));
+    }
+
+    async function createPeerConnection(targetSocketId, isInitiator) {
+      const pc = new RTCPeerConnection(rtcConfig);
+      peers[targetSocketId] = pc;
+
+      if (micEnabled && localAudioStream) {
+        const audioTrack = localAudioStream.getAudioTracks()[0];
+        if (audioTrack) audioSenders[targetSocketId] = pc.addTrack(audioTrack, localAudioStream);
+      }
+
+      if (!isHost && camEnabled && localCamStream) {
+        const videoTrack = localCamStream.getVideoTracks()[0];
+        if (videoTrack) camSenders[targetSocketId] = pc.addTrack(videoTrack, localCamStream);
+      }
+
+      if (isHost && screenStream) {
+        screenSenders[targetSocketId] = [];
+        screenStream.getTracks().forEach(track => {
+          screenSenders[targetSocketId].push(pc.addTrack(track, screenStream));
+        });
+      }
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) socket.emit('webrtc-ice', { to: targetSocketId, candidate: e.candidate });
+      };
+
+      pc.ontrack = (e) => {
+        const stream = e.streams[0];
+        if (e.track.kind === 'video') {
+          const senderIsHost = roomUsers[targetSocketId]?.isHost;
+          if (senderIsHost) {
+            const sp = document.getElementById('screenPlayer');
+            sp.srcObject = stream;
+            showScreenPlayer(true);
+          } else {
+            remoteCamStreams[targetSocketId] = stream;
+            renderParticipantsLayout();
+          }
+        } else if (e.track.kind === 'audio') {
+          const audioId = `audio-${targetSocketId}-${e.track.id}`;
+          let audio = document.getElementById(audioId);
+          if (!audio) {
+            audio = document.createElement('audio');
+            audio.id = audioId;
+            audio.autoplay = true;
+            document.getElementById('audioContainer').appendChild(audio);
+          }
+          audio.srcObject = stream;
+        }
+      };
+
+      if (isInitiator) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('webrtc-offer', { to: targetSocketId, offer });
+      }
+      return pc;
+    }
+
+    async function renegotiateWithAllPeers() {
+      for (const [targetSocketId, pc] of Object.entries(peers)) {
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        socket.emit('webrtc-offer', { to: targetSocketId, offer });
+      }
+    }
+
+    // --- KONTROL MIC ---
+    async function toggleMic() {
+      if (!micEnabled) {
+        try {
+          if (!localAudioStream) {
+            localAudioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          }
+          const audioTrack = localAudioStream.getAudioTracks()[0];
+          audioTrack.enabled = true;
+          micEnabled = true;
+
+          for (const [targetSocketId, pc] of Object.entries(peers)) {
+            if (!audioSenders[targetSocketId]) {
+              audioSenders[targetSocketId] = pc.addTrack(audioTrack, localAudioStream);
+            }
+          }
+          await renegotiateWithAllPeers();
+        } catch (err) {
+          alert('Tidak bisa menyalakan mic (izin ditolak atau perangkat tidak mendukung). Kamu tetap bisa menonton & chat.');
+          return;
+        }
+      } else {
+        micEnabled = false;
+        if (localAudioStream) {
+          localAudioStream.getTracks().forEach(t => t.stop());
+          localAudioStream = null;
+        }
+        for (const [targetSocketId, pc] of Object.entries(peers)) {
+          if (audioSenders[targetSocketId]) {
+            pc.removeTrack(audioSenders[targetSocketId]);
+            delete audioSenders[targetSocketId];
+          }
+        }
+        await renegotiateWithAllPeers();
+      }
+
+      const btn = document.getElementById('micBtn');
+      btn.innerText = micEnabled ? 'Mic: ON' : 'Mic: OFF';
+      btn.classList.toggle('btn-off', !micEnabled);
+
+      if (roomUsers[mySocketId]) roomUsers[mySocketId].micOn = micEnabled;
+      renderParticipantsLayout();
+      socket.emit('media-state', { roomId, camOn: camEnabled, micOn: micEnabled });
+    }
+
+    // --- KONTROL CAM PESERTA ---
+    async function toggleCam() {
+      if (isHost) return;
+      if (!camEnabled) {
+        try {
+          localCamStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: 'user' },
+            audio: false
+          });
+          camEnabled = true;
+
+          const videoTrack = localCamStream.getVideoTracks()[0];
+          for (const [targetSocketId, pc] of Object.entries(peers)) {
+            camSenders[targetSocketId] = pc.addTrack(videoTrack, localCamStream);
+          }
+          await renegotiateWithAllPeers();
+        } catch (err) {
+          alert('Tidak bisa menyalakan kamera (izin ditolak atau tidak ada kamera). Kamu tetap bisa ikut nobar.');
+          return;
+        }
+      } else {
+        camEnabled = false;
+        if (localCamStream) {
+          localCamStream.getTracks().forEach(t => t.stop());
+          localCamStream = null;
+        }
+        for (const [targetSocketId, pc] of Object.entries(peers)) {
+          if (camSenders[targetSocketId]) {
+            pc.removeTrack(camSenders[targetSocketId]);
+            delete camSenders[targetSocketId];
+          }
+        }
+        await renegotiateWithAllPeers();
+      }
+
+      const btn = document.getElementById('camBtn');
+      btn.innerText = camEnabled ? 'Cam: ON' : 'Cam: OFF';
+      btn.classList.toggle('btn-success', camEnabled);
+      btn.classList.toggle('btn-off', !camEnabled);
+
+      if (roomUsers[mySocketId]) roomUsers[mySocketId].camOn = camEnabled;
+      renderParticipantsLayout();
+      socket.emit('media-state', { roomId, camOn: camEnabled, micOn: micEnabled });
+    }
+
+    // --- SHARE SCREEN KHUSUS HOST PC ---
+    async function toggleScreenShare() {
+      if (!isHost || !isDesktop) return;
+      screenStream ? stopScreenShare() : await startScreenShare();
+    }
+
+    async function startScreenShare() {
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 30 },
+          audio: true
+        });
+
+        const sp = document.getElementById('screenPlayer');
+        sp.srcObject = screenStream;
+        sp.muted = true;
+        showScreenPlayer(true);
+
+        for (const [targetSocketId, pc] of Object.entries(peers)) {
+          screenSenders[targetSocketId] = [];
+          screenStream.getTracks().forEach(track => {
+            screenSenders[targetSocketId].push(pc.addTrack(track, screenStream));
+          });
+        }
+        await renegotiateWithAllPeers();
+        socket.emit('screen-share-state', { roomId, active: true });
+
+        const btn = document.getElementById('shareScreenBtn');
+        btn.innerText = 'Stop Share Screen';
+        btn.classList.replace('btn-success', 'btn-danger');
+
+        screenStream.getVideoTracks()[0].onended = () => stopScreenShare();
+      } catch (err) {}
+    }
+
+    async function stopScreenShare() {
+      if (!screenStream) return;
+      screenStream.getTracks().forEach(track => track.stop());
+      screenStream = null;
+
+      for (const [targetSocketId, pc] of Object.entries(peers)) {
+        if (screenSenders[targetSocketId]) {
+          screenSenders[targetSocketId].forEach(sender => pc.removeTrack(sender));
+          delete screenSenders[targetSocketId];
+        }
+      }
+      await renegotiateWithAllPeers();
+      socket.emit('screen-share-state', { roomId, active: false });
+
+      document.getElementById('screenPlayer').srcObject = null;
+      showScreenPlayer(false);
+
+      const btn = document.getElementById('shareScreenBtn');
+      btn.innerText = 'Mulai Share Screen';
+      btn.classList.replace('btn-danger', 'btn-success');
+    }
+
+    function showScreenPlayer(active) {
+      document.getElementById('emptyState').style.display = active ? 'none' : 'block';
+      document.getElementById('screenPlayer').style.display = active ? 'block' : 'none';
+    }
+
+    // --- RENDER TATA LETAK ---
+    function renderParticipantsLayout() {
+      const camStrip = document.getElementById('activeCamStrip');
+      const bottomRoster = document.getElementById('bottomRoster');
+
+      camStrip.innerHTML = '';
+      bottomRoster.innerHTML = '<span class="roster-title">Di Room:</span>';
+
+      let activeCamCount = 0;
+
+      Object.entries(roomUsers).forEach(([sid, user]) => {
+        const isMe = sid === mySocketId;
+        const stream = isMe ? localCamStream : remoteCamStreams[sid];
+
+        if (!user.isHost && user.camOn && stream) {
+          activeCamCount++;
+          const box = document.createElement('div');
+          box.className = 'cam-box';
+
+          const vid = document.createElement('video');
+          vid.autoplay = true;
+          vid.playsInline = true;
+          if (isMe) {
+            vid.muted = true;
+            vid.style.transform = 'scaleX(-1)';
+          }
+          vid.srcObject = stream;
+          box.appendChild(vid);
+
+          const label = document.createElement('div');
+          label.className = 'cam-label';
+          label.innerHTML = `<span>${escapeHtml(user.name)}</span><span>${user.micOn ? '🎙️' : '🔇'}</span>`;
+          box.appendChild(label);
+
+          camStrip.appendChild(box);
+        } else {
+          const pill = document.createElement('div');
+          pill.className = 'viewer-pill' + (user.isHost ? ' host-pill' : '');
+          const roleTag = user.isHost ? ' (Host)' : '';
+          pill.innerHTML = `<span>${user.micOn ? '🎙️' : '👤'}</span><span>${escapeHtml(user.name)}${roleTag}</span>`;
+          bottomRoster.appendChild(pill);
+        }
+      });
+
+      camStrip.style.display = activeCamCount > 0 ? 'flex' : 'none';
+    }
+
+    // --- CHAT & UTILITAS ---
+    function copyRoomCode() {
+      navigator.clipboard.writeText(roomId);
+      alert(`Kode Room "${roomId}" disalin!`);
+    }
+
+    function leaveRoom() {
+      window.location.href = window.location.origin + window.location.pathname;
+    }
+
+    function sendChat() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      socket.emit('chat-message', { roomId, text });
+      input.value = '';
+    }
+
+    function addChatMsg(sender, text) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<strong>${escapeHtml(sender)}:</strong>${escapeHtml(text)}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function addSysMsg(text) {
+      const box = document.getElementById('chatBox');
+      const div = document.createElement('div');
+      div.className = 'msg sys';
+      div.innerText = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
