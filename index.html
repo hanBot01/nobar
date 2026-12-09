@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
   <title>Nobar Room - Screen Share, Cam & Voice</title>
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <style>
@@ -18,251 +18,340 @@
       --text-muted: #949ba4;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { background: var(--bg-dark); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* KUNCI 100% LAYAR TANPA PAGE SCROLL */
+    html, body {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    #appShell {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
 
     /* LOBBY */
     #lobby {
       position: fixed; inset: 0; background: var(--bg-dark); z-index: 50;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
+      display: flex; align-items: center; justify-content: center; padding: 14px;
     }
     .card {
-      background: var(--bg-panel); padding: 24px; border-radius: 12px;
-      width: 100%; max-width: 400px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      background: var(--bg-panel); padding: 20px; border-radius: 12px;
+      width: 100%; max-width: 380px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
     }
     .tabs {
-      display: flex; gap: 6px; background: #1e1f22; padding: 4px; border-radius: 8px; margin-bottom: 18px;
+      display: flex; gap: 6px; background: #1e1f22; padding: 4px; border-radius: 8px; margin-bottom: 14px;
     }
     .tab-btn {
-      flex: 1; padding: 8px; border: none; border-radius: 6px; background: transparent;
-      color: var(--text-muted); font-weight: 600; cursor: pointer; font-size: 0.85rem;
+      flex: 1; padding: 7px; border: none; border-radius: 6px; background: transparent;
+      color: var(--text-muted); font-weight: 600; cursor: pointer; font-size: 0.82rem;
     }
     .tab-btn.active { background: var(--accent); color: white; }
-    .card h2 { margin-bottom: 6px; font-size: 1.3rem; }
-    .card p { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px; }
-    label { display: block; font-size: 0.78rem; color: var(--text-muted); margin-bottom: 4px; }
+    .card h2 { margin-bottom: 4px; font-size: 1.2rem; }
+    .card p { color: var(--text-muted); font-size: 0.82rem; margin-bottom: 14px; }
+    label { display: block; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; }
     input {
-      width: 100%; padding: 10px 12px; border-radius: 6px; border: 1px solid #1e1f22;
-      background: #1e1f22; color: var(--text-main); margin-bottom: 12px; font-size: 0.92rem;
+      width: 100%; padding: 9px 11px; border-radius: 6px; border: 1px solid #1e1f22;
+      background: #1e1f22; color: var(--text-main); margin-bottom: 10px; font-size: 0.9rem;
     }
     input:focus { outline: 2px solid var(--accent); }
     button.action-btn {
-      width: 100%; padding: 11px; border: none; border-radius: 6px;
-      background: var(--success); color: white; font-weight: 600; cursor: pointer; font-size: 0.95rem;
+      width: 100%; padding: 10px; border: none; border-radius: 6px;
+      background: var(--success); color: white; font-weight: 600; cursor: pointer; font-size: 0.92rem;
     }
     button.action-btn:disabled { background: #4e5058; cursor: not-allowed; }
 
-    /* HEADER */
+    /* HEADER KOMPAK */
     header {
-      background: var(--bg-panel); padding: 8px 14px; display: flex;
+      height: 42px; background: var(--bg-panel); padding: 0 12px; display: flex; flex-shrink: 0;
       justify-content: space-between; align-items: center; border-bottom: 1px solid #1e1f22; gap: 8px;
     }
     .room-badge {
-      background: #1e1f22; padding: 5px 10px; border-radius: 6px; font-size: 0.85rem;
-      display: flex; align-items: center; gap: 8px;
+      background: #1e1f22; padding: 4px 9px; border-radius: 6px; font-size: 0.8rem;
+      display: flex; align-items: center; gap: 6px;
     }
     .header-actions { display: flex; gap: 6px; }
     .btn-sm {
-      width: auto; padding: 6px 11px; font-size: 0.8rem; white-space: nowrap;
+      width: auto; padding: 5px 10px; font-size: 0.78rem; white-space: nowrap;
       border: none; border-radius: 6px; background: var(--accent); color: white; font-weight: 600; cursor: pointer;
     }
     .btn-off { background: #4e5058; }
     .btn-danger { background: var(--danger); }
     .btn-success { background: var(--success); }
 
-    /* MAIN LAYOUT */
-    .main { flex: 1; display: flex; overflow: hidden; }
-    .stage-section { flex: 1; display: flex; flex-direction: column; background: #111214; overflow: hidden; }
+    /* MAIN LAYOUT (PC: Kiri-Kanan, HP: Atas-Bawah) */
+    .main {
+      flex: 1; display: flex; min-height: 0; min-width: 0; overflow: hidden;
+    }
+    .stage-section {
+      flex: 1; display: flex; flex-direction: column; background: #111214;
+      min-height: 0; min-width: 0; overflow: hidden;
+    }
 
     /* HOST BAR */
     .host-bar {
-      background: var(--bg-panel); padding: 8px 12px; display: flex;
+      height: 38px; background: var(--bg-panel); padding: 0 12px; display: flex; flex-shrink: 0;
       justify-content: space-between; align-items: center; border-bottom: 1px solid #1e1f22;
     }
 
-    /* 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST / KAMERA YANG DIPERBESAR) */
+    /* 1. LAYAR UTAMA DI TENGAH */
     .screen-wrapper {
       flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
-      background: #000; overflow: hidden; min-height: 160px;
+      background: #000; overflow: hidden; min-height: 0;
     }
-    #screenPlayer { width: 100%; height: 100%; object-fit: contain; }
-    #focusedCamPlayer { width: 100%; height: 100%; object-fit: contain; background: #0d0e10; }
-    .empty-state { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px; }
+    #screenPlayer, #focusedCamPlayer { width: 100%; height: 100%; object-fit: contain; }
+    #focusedCamPlayer { background: #0d0e10; }
+    .empty-state { color: var(--text-muted); font-size: 0.85rem; text-align: center; padding: 12px; }
 
-    /* Overlay saat kamera peserta diperbesar ke layar utama */
+    /* Overlay saat kamera peserta diperbesar */
     .focus-overlay-bar {
-      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 15;
+      position: absolute; top: 8px; left: 8px; right: 8px; z-index: 15;
       display: none; justify-content: space-between; align-items: center; pointer-events: none;
     }
     .focus-badge {
-      background: rgba(0, 0, 0, 0.72); border: 1px solid var(--accent);
-      padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;
+      background: rgba(0, 0, 0, 0.75); border: 1px solid var(--accent);
+      padding: 4px 9px; border-radius: 6px; font-size: 0.75rem; font-weight: 600;
     }
     .focus-close-btn {
       pointer-events: auto; background: var(--danger); color: white; border: none;
-      padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+      padding: 5px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; cursor: pointer;
     }
 
-    /* 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM, klik untuk perbesar) */
+    /* 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM) */
     .active-cam-strip {
-      height: 130px; background: #18191c; border-top: 1px solid #2b2d31;
-      display: none; gap: 10px; padding: 8px 12px; overflow-x: auto; align-items: center;
+      height: 112px; background: #18191c; border-top: 1px solid #2b2d31; flex-shrink: 0;
+      display: none; gap: 8px; padding: 6px 10px; overflow-x: auto; overflow-y: hidden; align-items: center;
     }
     .cam-box {
-      position: relative; width: 165px; height: 112px; background: #2b2d31;
-      border-radius: 10px; overflow: hidden; flex-shrink: 0; border: 2px solid #3f4248;
-      cursor: pointer; transition: transform 0.12s, border-color 0.12s;
+      position: relative; width: 148px; height: 98px; background: #2b2d31;
+      border-radius: 8px; overflow: hidden; flex-shrink: 0; border: 2px solid #3f4248;
+      cursor: pointer;
     }
-    .cam-box:hover { border-color: var(--accent); transform: translateY(-2px); }
     .cam-box.is-focused { border-color: var(--success); opacity: 0.75; }
     .cam-box video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .cam-label {
-      position: absolute; bottom: 6px; left: 6px; right: 6px;
-      background: rgba(0,0,0,0.72); padding: 2px 7px; border-radius: 5px;
-      font-size: 0.72rem; display: flex; justify-content: space-between; align-items: center;
+      position: absolute; bottom: 4px; left: 4px; right: 4px;
+      background: rgba(0,0,0,0.72); padding: 2px 5px; border-radius: 4px;
+      font-size: 0.68rem; display: flex; justify-content: space-between; align-items: center;
       pointer-events: none;
     }
     .cam-zoom-hint {
-      position: absolute; top: 5px; right: 6px; background: rgba(0,0,0,0.65);
-      padding: 2px 5px; border-radius: 4px; font-size: 0.65rem; color: #ddd; pointer-events: none;
+      position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.65);
+      padding: 1px 4px; border-radius: 4px; font-size: 0.6rem; color: #ddd; pointer-events: none;
     }
 
     /* 3. PALING BAWAH (Daftar peserta yang tidak on cam) */
     .bottom-roster {
-      background: #1e1f22; border-top: 1px solid #2b2d31; padding: 7px 12px;
-      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 38px;
+      height: 32px; background: #1e1f22; border-top: 1px solid #2b2d31; padding: 0 10px; flex-shrink: 0;
+      display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 6px; align-items: center;
     }
-    .roster-title { font-size: 0.72rem; color: var(--text-muted); margin-right: 4px; }
+    .roster-title { font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; }
     .viewer-pill {
-      background: #2b2d31; padding: 3px 9px; border-radius: 12px; font-size: 0.76rem;
-      display: flex; align-items: center; gap: 5px; color: var(--text-main);
+      background: #2b2d31; padding: 2px 8px; border-radius: 10px; font-size: 0.72rem;
+      display: flex; align-items: center; gap: 4px; color: var(--text-main); white-space: nowrap;
     }
     .viewer-pill.host-pill { border: 1px solid var(--accent); }
 
     /* SIDEBAR CHAT & KONTROL MIC/CAM */
     .sidebar {
-      width: 310px; background: var(--bg-chat); display: flex; flex-direction: column;
-      border-left: 1px solid #1e1f22;
+      width: 320px; background: var(--bg-chat); display: flex; flex-direction: column;
+      border-left: 1px solid #1e1f22; min-height: 0; position: relative; flex-shrink: 0;
     }
     .controls-panel {
-      background: var(--bg-panel); padding: 10px 12px; border-bottom: 1px solid #1e1f22;
+      background: var(--bg-panel); padding: 6px 10px; border-bottom: 1px solid #1e1f22; flex-shrink: 0;
     }
     .control-buttons { display: flex; gap: 6px; }
-    .control-buttons button { flex: 1; }
+    .control-buttons button { flex: 1; padding: 6px; }
 
+    /* AREA PESAN CHAT (Satu-satunya elemen yang bisa scroll vertikal) */
     .chat-messages {
-      flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+      flex: 1; padding: 8px 10px; overflow-y: auto; overflow-x: hidden;
+      display: flex; flex-direction: column; gap: 6px; min-height: 0;
     }
-    .msg { font-size: 0.86rem; line-height: 1.35; word-wrap: break-word; }
-    .msg strong { color: #949cf7; margin-right: 6px; cursor: pointer; }
-    .msg strong:hover { text-decoration: underline; }
+    .msg { font-size: 0.85rem; line-height: 1.32; word-wrap: break-word; }
+    .msg strong { color: #949cf7; margin-right: 5px; cursor: pointer; }
     .msg.self strong { color: #43b581; }
     .msg .host-tag {
-      background: var(--accent); color: white; font-size: 0.65rem;
-      padding: 1px 4px; border-radius: 3px; margin-right: 5px; vertical-align: middle;
+      background: var(--accent); color: white; font-size: 0.62rem;
+      padding: 1px 4px; border-radius: 3px; margin-right: 4px; vertical-align: middle;
     }
-    .msg.sys { color: var(--text-muted); font-style: italic; font-size: 0.78rem; }
-    .chat-input { padding: 10px; background: var(--bg-panel); display: flex; gap: 8px; }
-    .chat-input input { margin-bottom: 0; }
+    .msg.sys { color: var(--text-muted); font-style: italic; font-size: 0.76rem; }
 
+    /* QUICK EMOJI BAR */
+    .quick-reactions {
+      height: 32px; background: #26282c; padding: 0 8px; display: flex; gap: 5px; align-items: center;
+      border-top: 1px solid #1e1f22; flex-shrink: 0; overflow-x: auto; overflow-y: hidden;
+    }
+    .react-btn {
+      background: #313338; border: 1px solid #3f4248; border-radius: 12px;
+      padding: 1px 8px; font-size: 0.82rem; cursor: pointer; color: white; flex-shrink: 0;
+    }
+    .react-btn:hover { background: var(--accent); border-color: var(--accent); }
+
+    /* EMOJI PICKER POPUP */
+    .emoji-picker {
+      display: none; position: absolute; bottom: 48px; left: 8px; right: 8px;
+      background: #2b2d31; border: 1px solid #3f4248; border-radius: 10px;
+      padding: 6px; z-index: 30; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+      grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 145px; overflow-y: auto;
+    }
+    .emoji-picker.open { display: grid; }
+    .emoji-item {
+      background: transparent; border: none; font-size: 1.2rem; padding: 3px;
+      border-radius: 6px; cursor: pointer; text-align: center;
+    }
+    .emoji-item:hover { background: #3f4248; }
+
+    /* KOLOM INPUT PESAN */
+    .chat-input {
+      height: 46px; padding: 6px 8px; background: var(--bg-panel); display: flex; gap: 6px;
+      align-items: center; flex-shrink: 0; border-top: 1px solid #1e1f22;
+    }
+    .emoji-toggle-btn {
+      background: #1e1f22; border: 1px solid #3f4248; border-radius: 6px;
+      padding: 6px 8px; font-size: 0.95rem; cursor: pointer; line-height: 1; flex-shrink: 0;
+    }
+    .chat-input input {
+      margin-bottom: 0; flex: 1; min-width: 0; height: 32px; padding: 0 10px; font-size: 0.88rem;
+    }
+    .chat-input button.send-btn { flex-shrink: 0; height: 32px; padding: 0 12px; }
+
+    /* TAMPILAN MOBILE / HP (Pas 1 layar tanpa scroll) */
     @media (max-width: 768px) {
       .main { flex-direction: column; }
-      .stage-section { flex: none; height: 58vh; }
-      .active-cam-strip { height: 98px; padding: 6px 8px; }
-      .cam-box { width: 125px; height: 84px; }
-      .sidebar { width: 100%; flex: 1; border-left: none; border-top: 1px solid #1e1f22; }
+      .stage-section { flex: none; height: 38%; min-height: 150px; }
+      .active-cam-strip { height: 74px; padding: 4px 6px; }
+      .cam-box { width: 102px; height: 64px; }
+      .bottom-roster { height: 28px; }
+      .sidebar { width: 100%; flex: 1; min-height: 0; border-left: none; border-top: 1px solid #1e1f22; }
+    }
+
+    /* Saat keyboard HP terbuka, perkecil panggung video sedikit agar chat tetap lega */
+    body.keyboard-open .stage-section {
+      height: 28%;
+      min-height: 110px;
+    }
+    body.keyboard-open .active-cam-strip,
+    body.keyboard-open .bottom-roster {
+      display: none !important;
     }
   </style>
 </head>
 <body>
 
-  <!-- LOBBY -->
-  <div id="lobby">
-    <div class="card">
-      <div class="tabs">
-        <button class="tab-btn active" id="tabGuest" onclick="switchTab('guest')">Gabung (Peserta)</button>
-        <button class="tab-btn" id="tabHost" onclick="switchTab('host')">Buat Room (Host PC)</button>
-      </div>
-
-      <div id="guestForm">
-        <h2>Gabung Nobar</h2>
-        <p>Masuk tanpa wajib menyalakan kamera maupun mic.</p>
-        <label>Kode Room</label>
-        <input type="text" id="guestRoomInput" placeholder="Contoh: nobar1" />
-        <label>Nama Panggilan</label>
-        <input type="text" id="guestNameInput" placeholder="Masukkan namamu..." maxlength="15" />
-        <button class="action-btn" id="btnJoinGuest" onclick="joinAsGuest()">Gabung Sekarang</button>
-      </div>
-
-      <div id="hostForm" style="display:none;">
-        <h2>Buat Room (Host PC)</h2>
-        <p>Khusus PC untuk membagikan layar (Share Screen) ke peserta.</p>
-        <label>URL Server Backend (Cloudflare Tunnel)</label>
-        <input type="text" id="hostServerInput" placeholder="https://xxxx.trycloudflare.com" />
-        <label>Buat Kode Room</label>
-        <input type="text" id="hostRoomInput" placeholder="Contoh: nobar1" />
-        <label>Nama Host</label>
-        <input type="text" id="hostNameInput" placeholder="Contoh: Johan" maxlength="15" />
-        <button class="action-btn" id="btnCreateHost" onclick="createAsHost()">Buka Room Host</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- HEADER -->
-  <header>
-    <div class="room-badge">
-      <span>Kode: <strong id="displayRoomId">-</strong></span>
-      <span id="roleBadge" style="color:#949cf7; font-size:0.75rem;"></span>
-    </div>
-    <div class="header-actions">
-      <button class="btn-sm" onclick="copyRoomCode()">Salin Kode</button>
-      <button class="btn-sm btn-danger" onclick="leaveRoom()">Keluar</button>
-    </div>
-  </header>
-
-  <!-- MAIN STAGE -->
-  <div class="main">
-    <div class="stage-section">
-      <!-- KONTROL KHUSUS HOST PC -->
-      <div class="host-bar" id="hostControls" style="display:none;">
-        <span style="font-size:0.82rem; color:var(--text-muted);">Panel Host PC</span>
-        <button class="btn-sm btn-success" id="shareScreenBtn" onclick="toggleScreenShare()">Mulai Share Screen</button>
-      </div>
-
-      <!-- 1. LAYAR UTAMA DI TENGAH -->
-      <div class="screen-wrapper">
-        <!-- Bar kontrol saat kamera peserta diperbesar -->
-        <div class="focus-overlay-bar" id="focusOverlayBar">
-          <span class="focus-badge" id="focusUserLabel">Kamera Peserta</span>
-          <button class="focus-close-btn" onclick="exitFocusCam()">Kembali ke Layar</button>
+  <div id="appShell">
+    <!-- LOBBY -->
+    <div id="lobby">
+      <div class="card">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabGuest" onclick="switchTab('guest')">Gabung (Peserta)</button>
+          <button class="tab-btn" id="tabHost" onclick="switchTab('host')">Buat Room (Host PC)</button>
         </div>
 
-        <div id="emptyState" class="empty-state">Menunggu Host membagikan layar PC...</div>
-        <video id="screenPlayer" autoplay playsinline controls style="display:none;"></video>
-        <video id="focusedCamPlayer" autoplay playsinline style="display:none;"></video>
-      </div>
+        <div id="guestForm">
+          <h2>Gabung Nobar</h2>
+          <p id="guestSubtitle">Masuk tanpa wajib menyalakan kamera maupun mic.</p>
+          <label>Kode Room</label>
+          <input type="text" id="guestRoomInput" placeholder="Contoh: nobar1" />
+          <label>Nama Panggilan</label>
+          <input type="text" id="guestNameInput" placeholder="Masukkan namamu..." maxlength="15" />
+          <button class="action-btn" id="btnJoinGuest" onclick="joinAsGuest()">Gabung Sekarang</button>
+        </div>
 
-      <!-- 2. TEPAT DI BAWAH LAYAR (Klik peserta untuk perbesar ke atas) -->
-      <div class="active-cam-strip" id="activeCamStrip"></div>
-
-      <!-- 3. PALING BAWAH (Peserta lain yang tidak ON CAM) -->
-      <div class="bottom-roster" id="bottomRoster"></div>
-    </div>
-
-    <!-- SIDEBAR CHAT & KONTROL MIC/CAM -->
-    <div class="sidebar">
-      <div class="controls-panel">
-        <div class="control-buttons">
-          <button class="btn-sm btn-off" id="micBtn" onclick="toggleMic()">Mic: OFF</button>
-          <button class="btn-sm btn-off" id="camBtn" onclick="toggleCam()">Cam: OFF</button>
+        <div id="hostForm" style="display:none;">
+          <h2>Buat Room (Host PC)</h2>
+          <p>Khusus PC untuk membagikan layar (Share Screen) ke peserta.</p>
+          <label>URL Server Backend (Cloudflare Tunnel)</label>
+          <input type="text" id="hostServerInput" placeholder="https://xxxx.trycloudflare.com" />
+          <label>Buat Kode Room</label>
+          <input type="text" id="hostRoomInput" placeholder="Contoh: nobar1" />
+          <label>Nama Host</label>
+          <input type="text" id="hostNameInput" placeholder="Contoh: Johan" maxlength="15" />
+          <button class="action-btn" id="btnCreateHost" onclick="createAsHost()">Buka Room Host</button>
         </div>
       </div>
+    </div>
 
-      <div class="chat-messages" id="chatBox"></div>
+    <!-- HEADER -->
+    <header>
+      <div class="room-badge">
+        <span>Room: <strong id="displayRoomId">-</strong></span>
+        <span id="roleBadge" style="color:#949cf7; font-size:0.72rem;"></span>
+      </div>
+      <div class="header-actions">
+        <button class="btn-sm" onclick="copyRoomCode()">Salin Kode</button>
+        <button class="btn-sm btn-danger" onclick="leaveRoom()">Keluar</button>
+      </div>
+    </header>
 
-      <div class="chat-input">
-        <input type="text" id="chatInput" placeholder="Ketik pesan ke room..." onkeypress="if(event.key==='Enter') sendChat()" />
-        <button class="btn-sm" onclick="sendChat()">Kirim</button>
+    <!-- MAIN STAGE -->
+    <div class="main">
+      <div class="stage-section">
+        <!-- KONTROL KHUSUS HOST PC -->
+        <div class="host-bar" id="hostControls" style="display:none;">
+          <span style="font-size:0.78rem; color:var(--text-muted);">Panel Host PC</span>
+          <button class="btn-sm btn-success" id="shareScreenBtn" onclick="toggleScreenShare()">Mulai Share Screen</button>
+        </div>
+
+        <!-- 1. LAYAR UTAMA DI TENGAH -->
+        <div class="screen-wrapper">
+          <div class="focus-overlay-bar" id="focusOverlayBar">
+            <span class="focus-badge" id="focusUserLabel">Kamera Peserta</span>
+            <button class="focus-close-btn" onclick="exitFocusCam()">Kembali ke Layar</button>
+          </div>
+
+          <div id="emptyState" class="empty-state">Menunggu Host membagikan layar PC...</div>
+          <video id="screenPlayer" autoplay playsinline controls style="display:none;"></video>
+          <video id="focusedCamPlayer" autoplay playsinline style="display:none;"></video>
+        </div>
+
+        <!-- 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM) -->
+        <div class="active-cam-strip" id="activeCamStrip"></div>
+
+        <!-- 3. PALING BAWAH (Peserta lain yang tidak ON CAM) -->
+        <div class="bottom-roster" id="bottomRoster"></div>
+      </div>
+
+      <!-- SIDEBAR CHAT & KONTROL MIC/CAM -->
+      <div class="sidebar">
+        <div class="controls-panel">
+          <div class="control-buttons">
+            <button class="btn-sm btn-off" id="micBtn" onclick="toggleMic()">Mic: OFF</button>
+            <button class="btn-sm btn-off" id="camBtn" onclick="toggleCam()">Cam: OFF</button>
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chatBox"></div>
+
+        <!-- POPUP PEMILIH EMOJI -->
+        <div class="emoji-picker" id="emojiPicker"></div>
+
+        <!-- BAR REAKSI CEPAT -->
+        <div class="quick-reactions">
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('😂')">😂</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('🔥')">🔥</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('❤️')">❤️</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('😱')">😱</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('👏')">👏</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('😭')">😭</button>
+          <button type="button" class="react-btn" onclick="sendQuickEmoji('🍿')">🍿</button>
+        </div>
+
+        <!-- KOLOM KETIK PESAN -->
+        <div class="chat-input">
+          <button type="button" class="emoji-toggle-btn" onclick="toggleEmojiPicker()" title="Pilih Emoji">😀</button>
+          <input type="text" id="chatInput" placeholder="Ketik pesan..." autocomplete="off" onkeypress="if(event.key==='Enter') sendChat()" />
+          <button type="button" class="btn-sm send-btn" onclick="sendChat()">Kirim</button>
+        </div>
       </div>
     </div>
   </div>
@@ -270,13 +359,35 @@
   <div id="audioContainer"></div>
 
   <script>
+    // --- PENYESUAIAN TINGGI LAYAR OTOMATIS SAAT KEYBOARD HP MUNCUL ---
+    function syncViewportHeight() {
+      const shell = document.getElementById('appShell');
+      if (window.visualViewport) {
+        shell.style.height = `${window.visualViewport.height}px`;
+        const isKbOpen = window.visualViewport.height < window.innerHeight * 0.78;
+        document.body.classList.toggle('keyboard-open', isKbOpen);
+        window.scrollTo(0, 0);
+      } else {
+        shell.style.height = `${window.innerHeight}px`;
+      }
+      const box = document.getElementById('chatBox');
+      if (box) box.scrollTop = box.scrollHeight;
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
+    }
+    window.addEventListener('resize', syncViewportHeight);
+
+    // --- STATE APLIKASI ---
     let socket, mySocketId, serverUrl, roomId, myName, isHost = false;
     let localAudioStream = null;
     let localCamStream = null;
     let screenStream = null;
     let micEnabled = false, camEnabled = false;
     let isScreenActive = false;
-    let focusedSocketId = null; // Menyimpan socketId peserta yang kameranya sedang diperbesar
+    let focusedSocketId = null;
 
     let peers = {};
     let audioSenders = {};
@@ -289,14 +400,78 @@
     const isDesktop = !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
                       !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
     const REGISTRY_PREFIX = 'nobar-room-dir-2026-';
+    const SESSION_KEY = 'nobar_active_session';
 
-    window.onload = () => {
+    const EMOJI_LIST = [
+      '😀','😂','🤣','😍','🥰','😎','🥳','🤩',
+      '😭','😱','😡','🤯','🥶','😴','🤔','🙄',
+      '👍','👎','👏','🙌','🙏','🔥','❤️','💔',
+      '💯','✨','🎉','🍿','🎬','🎮','👀','💀'
+    ];
+
+    function initEmojiPicker() {
+      const picker = document.getElementById('emojiPicker');
+      EMOJI_LIST.forEach(emoji => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'emoji-item';
+        btn.innerText = emoji;
+        btn.onclick = () => insertEmoji(emoji);
+        picker.appendChild(btn);
+      });
+    }
+
+    function toggleEmojiPicker() {
+      document.getElementById('emojiPicker').classList.toggle('open');
+    }
+
+    function insertEmoji(emoji) {
+      const input = document.getElementById('chatInput');
+      input.value += emoji;
+      input.focus();
+    }
+
+    function sendQuickEmoji(emoji) {
+      if (!socket || !roomId) return;
+      socket.emit('chat-message', { roomId, text: emoji });
+    }
+
+    window.onload = async () => {
+      syncViewportHeight();
+      initEmojiPicker();
+
       const savedName = localStorage.getItem('nobar_username') || '';
       document.getElementById('guestNameInput').value = savedName;
       document.getElementById('hostNameInput').value = savedName;
       document.getElementById('hostServerInput').value = localStorage.getItem('nobar_server_url') || '';
       document.getElementById('hostRoomInput').value = localStorage.getItem('nobar_last_room') || '';
+
+      const rawSession = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
+      if (rawSession) {
+        try {
+          const session = JSON.parse(rawSession);
+          if (session && session.roomId && session.username && session.serverUrl) {
+            document.getElementById('guestSubtitle').innerText = `Menyambungkan ulang ke room "${session.roomId}"...`;
+            document.getElementById('btnJoinGuest').disabled = true;
+            document.getElementById('btnJoinGuest').innerText = 'Menyambung Ulang...';
+            connectToBackend(session.serverUrl, session.roomId, session.username, !!session.wantHost);
+          }
+        } catch (e) {
+          clearActiveSession();
+        }
+      }
     };
+
+    function saveActiveSession(data) {
+      const serialized = JSON.stringify(data);
+      sessionStorage.setItem(SESSION_KEY, serialized);
+      localStorage.setItem(SESSION_KEY, serialized);
+    }
+
+    function clearActiveSession() {
+      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
+    }
 
     function switchTab(mode) {
       if (mode === 'host' && !isDesktop) {
@@ -373,13 +548,17 @@
 
       socket.on('connect', () => {
         mySocketId = socket.id;
+        saveActiveSession({ serverUrl, roomId, username: myName, wantHost });
+
         document.getElementById('lobby').style.display = 'none';
         document.getElementById('displayRoomId').innerText = roomId;
         socket.emit('join-room', { roomId, username: myName, wantHost });
+        syncViewportHeight();
       });
 
       socket.on('connect_error', () => {
-        alert('Server room sedang offline.');
+        clearActiveSession();
+        alert('Server room sedang offline atau sudah ditutup Host.');
         location.reload();
       });
 
@@ -391,13 +570,13 @@
 
         socket.emit('media-state', { roomId, camOn: false, micOn: false });
 
-        document.getElementById('roleBadge').innerText = isHost ? '(Host PC)' : '(Peserta)';
+        document.getElementById('roleBadge').innerText = isHost ? '(Host)' : '(Peserta)';
         document.getElementById('hostControls').style.display = isHost ? 'flex' : 'none';
         document.getElementById('camBtn').style.display = isHost ? 'none' : 'inline-block';
 
         renderParticipantsLayout();
         updateMainStageView();
-        addSysMsg(isHost ? 'Room aktif. Klik "Mulai Share Screen" untuk membagikan layar.' : 'Berhasil masuk ke room.');
+        addSysMsg(isHost ? 'Room aktif. Klik "Mulai Share Screen" untuk berbagi layar.' : 'Terhubung ke room.');
       });
 
       socket.on('user-connected', async ({ socketId, user, users }) => {
@@ -409,7 +588,6 @@
 
       socket.on('media-state', ({ socketId, camOn, users }) => {
         roomUsers = users;
-        // Jika peserta yang sedang diperbesar mematikan kameranya, otomatis kembalikan layar
         if (focusedSocketId === socketId && !camOn) {
           exitFocusCam();
         }
@@ -526,7 +704,7 @@
       }
     }
 
-    // --- FITUR PERBESAR KAMERA PESERTA (SPOTLIGHT) ---
+    // --- SPOTLIGHT KAMERA PESERTA ---
     function focusParticipantCam(socketId) {
       const user = roomUsers[socketId];
       if (!user || !user.camOn) return;
@@ -535,7 +713,6 @@
       const stream = isMe ? localCamStream : remoteCamStreams[socketId];
       if (!stream) return;
 
-      // Jika klik kamera yang sudah diperbesar, kembalikan ke bawah
       if (focusedSocketId === socketId) {
         exitFocusCam();
         return;
@@ -560,7 +737,6 @@
       renderParticipantsLayout();
     }
 
-    // Mengatur tampilan layar utama: Prioritas Kamera Terfokus -> Share Screen -> Empty State
     function updateMainStageView() {
       const emptyEl = document.getElementById('emptyState');
       const screenEl = document.getElementById('screenPlayer');
@@ -754,7 +930,6 @@
           const box = document.createElement('div');
           const isFocused = focusedSocketId === sid;
           box.className = 'cam-box' + (isFocused ? ' is-focused' : '');
-          box.title = isFocused ? 'Klik untuk kembalikan ke bawah' : 'Klik untuk perbesar ke layar utama';
           box.onclick = () => focusParticipantCam(sid);
 
           const vid = document.createElement('video');
@@ -769,7 +944,7 @@
 
           const hint = document.createElement('div');
           hint.className = 'cam-zoom-hint';
-          hint.innerText = isFocused ? 'Di Layar Atas' : 'Perbesar';
+          hint.innerText = isFocused ? 'Atas' : 'Zoom';
           box.appendChild(hint);
 
           const label = document.createElement('div');
@@ -790,13 +965,14 @@
       camStrip.style.display = activeCamCount > 0 ? 'flex' : 'none';
     }
 
-    // --- CHAT ANTAR USER & UTILITAS ---
+    // --- CHAT & UTILITAS ---
     function copyRoomCode() {
       navigator.clipboard.writeText(roomId);
       alert(`Kode Room "${roomId}" disalin!`);
     }
 
     function leaveRoom() {
+      clearActiveSession();
       window.location.href = window.location.origin + window.location.pathname;
     }
 
@@ -806,6 +982,7 @@
       if (!text) return;
       socket.emit('chat-message', { roomId, text });
       input.value = '';
+      document.getElementById('emojiPicker').classList.remove('open');
     }
 
     function mentionUser(name) {
@@ -823,7 +1000,6 @@
       const hostBadge = senderHost ? '<span class="host-tag">HOST</span>' : '';
       const strongEl = document.createElement('strong');
       strongEl.innerText = `${sender}:`;
-      strongEl.title = 'Klik untuk mention';
       strongEl.onclick = () => mentionUser(sender);
 
       div.innerHTML = hostBadge;
