@@ -79,28 +79,52 @@
       justify-content: space-between; align-items: center; border-bottom: 1px solid #1e1f22;
     }
 
-    /* 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST) */
+    /* 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST / KAMERA YANG DIPERBESAR) */
     .screen-wrapper {
       flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
       background: #000; overflow: hidden; min-height: 160px;
     }
     #screenPlayer { width: 100%; height: 100%; object-fit: contain; }
+    #focusedCamPlayer { width: 100%; height: 100%; object-fit: contain; background: #0d0e10; }
     .empty-state { color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px; }
 
-    /* 2. TEPAT DI BAWAH LAYAR (Hanya muncul untuk peserta yang ON CAM) */
+    /* Overlay saat kamera peserta diperbesar ke layar utama */
+    .focus-overlay-bar {
+      position: absolute; top: 10px; left: 10px; right: 10px; z-index: 15;
+      display: none; justify-content: space-between; align-items: center; pointer-events: none;
+    }
+    .focus-badge {
+      background: rgba(0, 0, 0, 0.72); border: 1px solid var(--accent);
+      padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;
+    }
+    .focus-close-btn {
+      pointer-events: auto; background: var(--danger); color: white; border: none;
+      padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.5);
+    }
+
+    /* 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM, klik untuk perbesar) */
     .active-cam-strip {
       height: 130px; background: #18191c; border-top: 1px solid #2b2d31;
       display: none; gap: 10px; padding: 8px 12px; overflow-x: auto; align-items: center;
     }
     .cam-box {
       position: relative; width: 165px; height: 112px; background: #2b2d31;
-      border-radius: 10px; overflow: hidden; flex-shrink: 0; border: 2px solid var(--accent);
+      border-radius: 10px; overflow: hidden; flex-shrink: 0; border: 2px solid #3f4248;
+      cursor: pointer; transition: transform 0.12s, border-color 0.12s;
     }
-    .cam-box video { width: 100%; height: 100%; object-fit: cover; }
+    .cam-box:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .cam-box.is-focused { border-color: var(--success); opacity: 0.75; }
+    .cam-box video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .cam-label {
       position: absolute; bottom: 6px; left: 6px; right: 6px;
-      background: rgba(0,0,0,0.7); padding: 2px 7px; border-radius: 5px;
+      background: rgba(0,0,0,0.72); padding: 2px 7px; border-radius: 5px;
       font-size: 0.72rem; display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none;
+    }
+    .cam-zoom-hint {
+      position: absolute; top: 5px; right: 6px; background: rgba(0,0,0,0.65);
+      padding: 2px 5px; border-radius: 4px; font-size: 0.65rem; color: #ddd; pointer-events: none;
     }
 
     /* 3. PALING BAWAH (Daftar peserta yang tidak on cam) */
@@ -130,7 +154,13 @@
       flex: 1; padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
     }
     .msg { font-size: 0.86rem; line-height: 1.35; word-wrap: break-word; }
-    .msg strong { color: #949cf7; margin-right: 6px; }
+    .msg strong { color: #949cf7; margin-right: 6px; cursor: pointer; }
+    .msg strong:hover { text-decoration: underline; }
+    .msg.self strong { color: #43b581; }
+    .msg .host-tag {
+      background: var(--accent); color: white; font-size: 0.65rem;
+      padding: 1px 4px; border-radius: 3px; margin-right: 5px; vertical-align: middle;
+    }
     .msg.sys { color: var(--text-muted); font-style: italic; font-size: 0.78rem; }
     .chat-input { padding: 10px; background: var(--bg-panel); display: flex; gap: 8px; }
     .chat-input input { margin-bottom: 0; }
@@ -154,7 +184,6 @@
         <button class="tab-btn" id="tabHost" onclick="switchTab('host')">Buat Room (Host PC)</button>
       </div>
 
-      <!-- FORM PESERTA -->
       <div id="guestForm">
         <h2>Gabung Nobar</h2>
         <p>Masuk tanpa wajib menyalakan kamera maupun mic.</p>
@@ -165,7 +194,6 @@
         <button class="action-btn" id="btnJoinGuest" onclick="joinAsGuest()">Gabung Sekarang</button>
       </div>
 
-      <!-- FORM HOST (KHUSUS PC) -->
       <div id="hostForm" style="display:none;">
         <h2>Buat Room (Host PC)</h2>
         <p>Khusus PC untuk membagikan layar (Share Screen) ke peserta.</p>
@@ -201,13 +229,20 @@
         <button class="btn-sm btn-success" id="shareScreenBtn" onclick="toggleScreenShare()">Mulai Share Screen</button>
       </div>
 
-      <!-- 1. LAYAR UTAMA DI TENGAH (SHARE SCREEN HOST) -->
+      <!-- 1. LAYAR UTAMA DI TENGAH -->
       <div class="screen-wrapper">
+        <!-- Bar kontrol saat kamera peserta diperbesar -->
+        <div class="focus-overlay-bar" id="focusOverlayBar">
+          <span class="focus-badge" id="focusUserLabel">Kamera Peserta</span>
+          <button class="focus-close-btn" onclick="exitFocusCam()">Kembali ke Layar</button>
+        </div>
+
         <div id="emptyState" class="empty-state">Menunggu Host membagikan layar PC...</div>
         <video id="screenPlayer" autoplay playsinline controls style="display:none;"></video>
+        <video id="focusedCamPlayer" autoplay playsinline style="display:none;"></video>
       </div>
 
-      <!-- 2. TEPAT DI BAWAH LAYAR (Peserta yang ON CAM naik ke sini) -->
+      <!-- 2. TEPAT DI BAWAH LAYAR (Klik peserta untuk perbesar ke atas) -->
       <div class="active-cam-strip" id="activeCamStrip"></div>
 
       <!-- 3. PALING BAWAH (Peserta lain yang tidak ON CAM) -->
@@ -226,7 +261,7 @@
       <div class="chat-messages" id="chatBox"></div>
 
       <div class="chat-input">
-        <input type="text" id="chatInput" placeholder="Ketik pesan..." onkeypress="if(event.key==='Enter') sendChat()" />
+        <input type="text" id="chatInput" placeholder="Ketik pesan ke room..." onkeypress="if(event.key==='Enter') sendChat()" />
         <button class="btn-sm" onclick="sendChat()">Kirim</button>
       </div>
     </div>
@@ -240,6 +275,8 @@
     let localCamStream = null;
     let screenStream = null;
     let micEnabled = false, camEnabled = false;
+    let isScreenActive = false;
+    let focusedSocketId = null; // Menyimpan socketId peserta yang kameranya sedang diperbesar
 
     let peers = {};
     let audioSenders = {};
@@ -272,7 +309,6 @@
       document.getElementById('hostForm').style.display = mode === 'host' ? 'block' : 'none';
     }
 
-    // 1. HOST PC MEMBUAT ROOM
     async function createAsHost() {
       if (!isDesktop) return alert('Host harus menggunakan PC!');
       const rawUrl = document.getElementById('hostServerInput').value.trim().replace(/\/$/, '');
@@ -299,7 +335,6 @@
       }
     }
 
-    // 2. PESERTA GABUNG PAKAI KODE & NAMA
     async function joinAsGuest() {
       const code = document.getElementById('guestRoomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
       const name = document.getElementById('guestNameInput').value.trim() || 'Peserta-' + Math.floor(100 + Math.random() * 900);
@@ -329,7 +364,6 @@
       }
     }
 
-    // 3. KONEKSI SOCKET & WEBRTC
     function connectToBackend(targetServer, targetRoom, username, wantHost) {
       serverUrl = targetServer;
       roomId = targetRoom;
@@ -353,6 +387,7 @@
         mySocketId = sid;
         isHost = hostStatus;
         roomUsers = users;
+        isScreenActive = screenSharing;
 
         socket.emit('media-state', { roomId, camOn: false, micOn: false });
 
@@ -361,11 +396,8 @@
         document.getElementById('camBtn').style.display = isHost ? 'none' : 'inline-block';
 
         renderParticipantsLayout();
+        updateMainStageView();
         addSysMsg(isHost ? 'Room aktif. Klik "Mulai Share Screen" untuk membagikan layar.' : 'Berhasil masuk ke room.');
-
-        if (screenSharing) {
-          showScreenPlayer(true);
-        }
       });
 
       socket.on('user-connected', async ({ socketId, user, users }) => {
@@ -375,14 +407,21 @@
         await createPeerConnection(socketId, true);
       });
 
-      socket.on('media-state', ({ socketId, users }) => {
+      socket.on('media-state', ({ socketId, camOn, users }) => {
         roomUsers = users;
+        // Jika peserta yang sedang diperbesar mematikan kameranya, otomatis kembalikan layar
+        if (focusedSocketId === socketId && !camOn) {
+          exitFocusCam();
+        }
         renderParticipantsLayout();
       });
 
       socket.on('user-disconnected', ({ socketId, username, users }) => {
         roomUsers = users;
         delete remoteCamStreams[socketId];
+        if (focusedSocketId === socketId) {
+          exitFocusCam();
+        }
         renderParticipantsLayout();
         addSysMsg(`${username} keluar.`);
         if (peers[socketId]) { peers[socketId].close(); delete peers[socketId]; }
@@ -409,11 +448,12 @@
       });
 
       socket.on('screen-share-state', ({ active }) => {
-        showScreenPlayer(active);
+        isScreenActive = active;
         if (!active) document.getElementById('screenPlayer').srcObject = null;
+        updateMainStageView();
       });
 
-      socket.on('chat-message', ({ sender, text }) => addChatMsg(sender, text));
+      socket.on('chat-message', (data) => addChatMsg(data));
     }
 
     async function createPeerConnection(targetSocketId, isInitiator) {
@@ -448,9 +488,13 @@
           if (senderIsHost) {
             const sp = document.getElementById('screenPlayer');
             sp.srcObject = stream;
-            showScreenPlayer(true);
+            isScreenActive = true;
+            updateMainStageView();
           } else {
             remoteCamStreams[targetSocketId] = stream;
+            if (focusedSocketId === targetSocketId) {
+              document.getElementById('focusedCamPlayer').srcObject = stream;
+            }
             renderParticipantsLayout();
           }
         } else if (e.track.kind === 'audio') {
@@ -482,6 +526,65 @@
       }
     }
 
+    // --- FITUR PERBESAR KAMERA PESERTA (SPOTLIGHT) ---
+    function focusParticipantCam(socketId) {
+      const user = roomUsers[socketId];
+      if (!user || !user.camOn) return;
+
+      const isMe = socketId === mySocketId;
+      const stream = isMe ? localCamStream : remoteCamStreams[socketId];
+      if (!stream) return;
+
+      // Jika klik kamera yang sudah diperbesar, kembalikan ke bawah
+      if (focusedSocketId === socketId) {
+        exitFocusCam();
+        return;
+      }
+
+      focusedSocketId = socketId;
+      const focusedVid = document.getElementById('focusedCamPlayer');
+      focusedVid.srcObject = stream;
+      focusedVid.muted = isMe;
+      focusedVid.style.transform = isMe ? 'scaleX(-1)' : 'none';
+
+      document.getElementById('focusUserLabel').innerText = `Kamera: ${user.name}`;
+      updateMainStageView();
+      renderParticipantsLayout();
+    }
+
+    function exitFocusCam() {
+      focusedSocketId = null;
+      const focusedVid = document.getElementById('focusedCamPlayer');
+      focusedVid.srcObject = null;
+      updateMainStageView();
+      renderParticipantsLayout();
+    }
+
+    // Mengatur tampilan layar utama: Prioritas Kamera Terfokus -> Share Screen -> Empty State
+    function updateMainStageView() {
+      const emptyEl = document.getElementById('emptyState');
+      const screenEl = document.getElementById('screenPlayer');
+      const focusedEl = document.getElementById('focusedCamPlayer');
+      const overlayBar = document.getElementById('focusOverlayBar');
+
+      if (focusedSocketId) {
+        emptyEl.style.display = 'none';
+        screenEl.style.display = 'none';
+        focusedEl.style.display = 'block';
+        overlayBar.style.display = 'flex';
+      } else {
+        focusedEl.style.display = 'none';
+        overlayBar.style.display = 'none';
+        if (isScreenActive) {
+          emptyEl.style.display = 'none';
+          screenEl.style.display = 'block';
+        } else {
+          screenEl.style.display = 'none';
+          emptyEl.style.display = 'block';
+        }
+      }
+    }
+
     // --- KONTROL MIC ---
     async function toggleMic() {
       if (!micEnabled) {
@@ -500,7 +603,7 @@
           }
           await renegotiateWithAllPeers();
         } catch (err) {
-          alert('Tidak bisa menyalakan mic (izin ditolak atau perangkat tidak mendukung). Kamu tetap bisa menonton & chat.');
+          alert('Tidak bisa menyalakan mic. Kamu tetap bisa menonton & chat.');
           return;
         }
       } else {
@@ -533,7 +636,7 @@
       if (!camEnabled) {
         try {
           localCamStream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 480 }, height: { ideal: 360 }, facingMode: 'user' },
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
             audio: false
           });
           camEnabled = true;
@@ -544,11 +647,12 @@
           }
           await renegotiateWithAllPeers();
         } catch (err) {
-          alert('Tidak bisa menyalakan kamera (izin ditolak atau tidak ada kamera). Kamu tetap bisa ikut nobar.');
+          alert('Tidak bisa menyalakan kamera. Kamu tetap bisa ikut nobar.');
           return;
         }
       } else {
         camEnabled = false;
+        if (focusedSocketId === mySocketId) exitFocusCam();
         if (localCamStream) {
           localCamStream.getTracks().forEach(t => t.stop());
           localCamStream = null;
@@ -588,7 +692,8 @@
         const sp = document.getElementById('screenPlayer');
         sp.srcObject = screenStream;
         sp.muted = true;
-        showScreenPlayer(true);
+        isScreenActive = true;
+        updateMainStageView();
 
         for (const [targetSocketId, pc] of Object.entries(peers)) {
           screenSenders[targetSocketId] = [];
@@ -622,19 +727,15 @@
       socket.emit('screen-share-state', { roomId, active: false });
 
       document.getElementById('screenPlayer').srcObject = null;
-      showScreenPlayer(false);
+      isScreenActive = false;
+      updateMainStageView();
 
       const btn = document.getElementById('shareScreenBtn');
       btn.innerText = 'Mulai Share Screen';
       btn.classList.replace('btn-danger', 'btn-success');
     }
 
-    function showScreenPlayer(active) {
-      document.getElementById('emptyState').style.display = active ? 'none' : 'block';
-      document.getElementById('screenPlayer').style.display = active ? 'block' : 'none';
-    }
-
-    // --- RENDER TATA LETAK ---
+    // --- RENDER KOTAK KAMERA & DAFTAR PESERTA ---
     function renderParticipantsLayout() {
       const camStrip = document.getElementById('activeCamStrip');
       const bottomRoster = document.getElementById('bottomRoster');
@@ -651,7 +752,10 @@
         if (!user.isHost && user.camOn && stream) {
           activeCamCount++;
           const box = document.createElement('div');
-          box.className = 'cam-box';
+          const isFocused = focusedSocketId === sid;
+          box.className = 'cam-box' + (isFocused ? ' is-focused' : '');
+          box.title = isFocused ? 'Klik untuk kembalikan ke bawah' : 'Klik untuk perbesar ke layar utama';
+          box.onclick = () => focusParticipantCam(sid);
 
           const vid = document.createElement('video');
           vid.autoplay = true;
@@ -662,6 +766,11 @@
           }
           vid.srcObject = stream;
           box.appendChild(vid);
+
+          const hint = document.createElement('div');
+          hint.className = 'cam-zoom-hint';
+          hint.innerText = isFocused ? 'Di Layar Atas' : 'Perbesar';
+          box.appendChild(hint);
 
           const label = document.createElement('div');
           label.className = 'cam-label';
@@ -681,7 +790,7 @@
       camStrip.style.display = activeCamCount > 0 ? 'flex' : 'none';
     }
 
-    // --- CHAT & UTILITAS ---
+    // --- CHAT ANTAR USER & UTILITAS ---
     function copyRoomCode() {
       navigator.clipboard.writeText(roomId);
       alert(`Kode Room "${roomId}" disalin!`);
@@ -699,11 +808,28 @@
       input.value = '';
     }
 
-    function addChatMsg(sender, text) {
+    function mentionUser(name) {
+      const input = document.getElementById('chatInput');
+      input.value = `@${name} ` + input.value;
+      input.focus();
+    }
+
+    function addChatMsg({ senderId, sender, isHost: senderHost, text }) {
       const box = document.getElementById('chatBox');
       const div = document.createElement('div');
-      div.className = 'msg';
-      div.innerHTML = `<strong>${escapeHtml(sender)}:</strong>${escapeHtml(text)}`;
+      const isSelf = senderId === mySocketId;
+      div.className = 'msg' + (isSelf ? ' self' : '');
+
+      const hostBadge = senderHost ? '<span class="host-tag">HOST</span>' : '';
+      const strongEl = document.createElement('strong');
+      strongEl.innerText = `${sender}:`;
+      strongEl.title = 'Klik untuk mention';
+      strongEl.onclick = () => mentionUser(sender);
+
+      div.innerHTML = hostBadge;
+      div.appendChild(strongEl);
+      div.appendChild(document.createTextNode(text));
+
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
